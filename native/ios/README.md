@@ -42,6 +42,7 @@ native/ios/
 │       ├── EnrollmentImportAccessibilityTests.swift
 │       ├── SpyPuxKeychainBackend.swift
 │       └── RelayNotificationTests.swift
+├── ci_scripts/                      # Xcode Cloud hooks: set the version, check the archive
 ├── scripts/
 │   └── generate_xcodeproj.py        # Python generator for Pux.xcodeproj
 ```
@@ -154,7 +155,9 @@ xcodebuild -project native/ios/Pux.xcodeproj -scheme Pux -configuration Debug -d
 `scripts/generate_xcodeproj.py` reads `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` / `BUILD_NUMBER` from the environment (defaults: release manifest version and `1`). **Before App Store / TestFlight**, regenerate the Xcode project or pass the same settings to `xcodebuild`:
 
 - `MARKETING_VERSION` — user-facing semver (release-please / `.release-please-manifest.json`).
-- `CURRENT_PROJECT_VERSION` — monotonic build number (Flutter iOS uses `github.run_number` from `.github/workflows/testflight.yml`; wire the native `ios` job the same way when it ships).
+- `CURRENT_PROJECT_VERSION` — monotonic build number: Xcode Cloud's `CI_BUILD_NUMBER`, or the run number in the fallback `testflight.yml`.
+
+Xcode Cloud does this in `ci_scripts/ci_post_clone.sh`, and `testflight.yml` passes the settings to `xcodebuild`.
 
 Debug builds use `Sources/PuxApp/Pux.entitlements` (`aps-environment` = development); Release uses `PuxRelease.entitlements` (production). The Notification Service Extension keeps its own entitlements file.
 
@@ -170,9 +173,52 @@ An interrupted removal is recorded in a separate Keychain journal before server 
 
 An ad-hoc signed simulator build or archive does not establish device provisioning. Physical-device signing requires an Apple Developer team, appropriate app and extension provisioning profiles, Push Notifications and Keychain Sharing entitlements, and Firebase APNs configuration. Device archive, installation and live push delivery require separate verification.
 
+## CI and delivery
+
+| Where | What | When |
+| --- | --- | --- |
+| GitHub Actions, `native.yml` (`ios` job) | Swift package tests, simulator build, simulator unit tests | PRs that touch the iOS app; relevant pushes to `main` |
+| Xcode Cloud | Signed archive, TestFlight, App Store delivery | Release tags `v*` |
+| Xcode Cloud, optional | UI tests, extra devices and OS versions | On a schedule |
+| GitHub Actions, `testflight.yml` | Fallback signed upload | By hand; also on tags until `IOS_DELIVERY` is `xcode-cloud` |
+
+GitHub limits how many macOS jobs run at once, and Xcode Cloud includes 25 compute hours a month that don't roll over. So don't run the full test suite in both places on every push, and don't add device matrices to `native.yml`. Nothing overflows from a queued GitHub job to Xcode Cloud; each side runs only what this table says.
+
+The required checks on `main` are still `mobile-ok`, `server-ok` and `conventional`. Don't make an Xcode Cloud check required: it runs on tags, so it would never report on a PR.
+
+### Xcode Cloud setup
+
+The Xcode Cloud workflow lives in App Store Connect, not in this repository, and as of 2026-12-25 no Xcode Cloud check had appeared on this repository's release tags or recent PRs. Compare an existing workflow with this list, or create one in Xcode (Integrate → Create Workflow) or App Store Connect (pux → Xcode Cloud). Do steps 1, 2 and 3 under [TestFlight setup](#testflight-setup) first, and create the app record in step 6.
+
+1. **Repository access.** Under Xcode Cloud → Settings → Repositories, connect `gpdl49/pux`. The repository moved from `vidurb/pux`, so an older connection may need the Xcode Cloud GitHub App installed on `gpdl49`.
+2. **Next build number.** Under Xcode Cloud → Settings → Build Number, set it above every build already in TestFlight, for example `100`. Xcode Cloud otherwise starts at 1, and `testflight.yml` has already used the low numbers.
+3. **Workflow.** Name it `Release`, with project `native/ios/Pux.xcodeproj` and the latest release of Xcode.
+4. **Start conditions.** Add **Tag Changes** with custom tags beginning with `v`. Remove the default **Branch Changes** condition, and don't add **Pull Request Changes**. A manual start is fine.
+5. **Actions.** One **Archive** action: platform iOS, scheme `Pux`, deployment preparation **TestFlight and App Store**. Don't add a Test action; GitHub has already tested the commit.
+6. **Post-actions.** Add **TestFlight Internal Testing** with your internal group. Add external testing only when you want each release sent to Beta App Review.
+7. **Environment.** No variables or secrets are needed. Xcode Cloud signs the build itself.
+
+If the archive fails because a target needs a development team, don't just pick one in Xcode: `ci_post_clone.sh` regenerates the project, so the team has to be added to `scripts/generate_xcodeproj.py`.
+
+What the scripts do:
+
+- `ci_scripts/ci_post_clone.sh` regenerates the project with the version from `.release-please-manifest.json` and Xcode Cloud's build number, and fails if the tag doesn't match.
+- `ci_scripts/ci_post_xcodebuild.sh` checks the archive's version and that the shared Keychain group has its team prefix, in both the app and the extension, and fails the build if not.
+
+### Switching delivery over
+
+1. Start the `Release` workflow by hand on `main`. Install the build from TestFlight **over an enrolled install**, and check that the enrollment survives and that a code arrives decrypted while the app is closed.
+2. Set `gh variable set IOS_DELIVERY --body xcode-cloud`. Release tags then stop using a GitHub macOS runner for iOS. Until you set it, `testflight.yml` keeps uploading on tags. Don't leave the Xcode Cloud tag condition on without it, or each release is uploaded twice.
+3. On the next release, confirm that Xcode Cloud started on the tag release-please created. If it didn't, start it by hand on the tag, or run `testflight.yml` on it.
+4. After that release, delete `testflight.yml`, `scripts/ci_manual_signing.rb` and the `IOS_*` secrets. Keep `APPLE_TEAM_ID` and the `APP_STORE_CONNECT_*` secrets; `release.yml` uses them to sign and notarize the macOS app.
+
+`testflight.yml` stays for now because it is the only signed iOS path that has been shown to work. To run it after Xcode Cloud has uploaded the same version, pass a `build_number` higher than Xcode Cloud's last one. To go back entirely, delete the `IOS_DELIVERY` variable and turn off the Xcode Cloud workflow.
+
 ## TestFlight setup
 
 ### One-time setup
+
+Steps 4, 5, 7 and 8 are only for the fallback `testflight.yml`; Xcode Cloud manages its own signing. The API key from step 7 is also used by the macOS release.
 
 All of this is in the [Apple Developer portal](https://developer.apple.com/account) and [App Store Connect](https://appstoreconnect.apple.com) unless noted.
 
