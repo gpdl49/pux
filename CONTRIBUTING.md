@@ -91,6 +91,8 @@ To bump:
 
 See [native/README.md](native/README.md) and the platform READMEs for build and test instructions.
 
+GitHub Actions runs the PR checks; Xcode Cloud archives, signs and delivers the iOS app. The split, and what each side may run, is in [native/ios/README.md](native/ios/README.md#ci-and-delivery).
+
 ## Pull requests
 
 - Keep each PR focused, with tests for every behaviour change.
@@ -109,9 +111,9 @@ Releases are cut by [release-please](https://github.com/googleapis/release-pleas
 
 1. Every push to `main` updates an open **chore: release x.y.z** PR. It bumps `server/mix.exs` and the release manifest, and adds a `CHANGELOG.md` section written from the commits since the last release. Before 1.0.0, a `feat` raises the minor version, and anything else releasable raises the patch.
 2. To release, review the PR and merge it. The changelog in the PR can be edited just before merging. A later push to `main` regenerates the PR and discards the edits.
-3. On merge, release-please tags `vx.y.z`, creates a draft GitHub Release and starts the `release` and `testflight` workflows on the tag.
+3. On merge, release-please tags `vx.y.z`, creates a draft GitHub Release and starts the `release` workflow on the tag. Xcode Cloud builds the same tag for TestFlight; until the repository variable `IOS_DELIVERY` is `xcode-cloud`, the `testflight` workflow does it instead.
 
-The `release` workflow checks that the tag matches both versions. It then publishes the server image as `ghcr.io/gpdl49/pux-server:x.y.z` (and `x.y`). It builds a signed Android APK and AAB, a signed and notarized macOS disk image (setup in [native/macos/README.md](native/macos/README.md#release-signing-setup)), and a Linux `.deb` and tarball ([native/linux/README.md](native/linux/README.md)). It attaches all of these and `SHA256SUMS` to the draft, then publishes it with the changelog section as notes. If any build fails, the release stays a draft and nothing is announced. Re-run the failed jobs. If the failure needs a code fix, merge it as a `fix:`, release the next patch version, and delete the unpublished draft. The `testflight` workflow uploads an iOS build to TestFlight (setup in [native/ios/README.md](native/ios/README.md#testflight-setup)). Android and macOS build numbers come from the `release` workflow's run number, and iOS build numbers from the `testflight` workflow's.
+The `release` workflow checks that the tag matches both versions. It then publishes the server image as `ghcr.io/gpdl49/pux-server:x.y.z` (and `x.y`). It builds a signed Android APK and AAB, a signed and notarized macOS disk image (setup in [native/macos/README.md](native/macos/README.md#release-signing-setup)), and a Linux `.deb` and tarball ([native/linux/README.md](native/linux/README.md)). It attaches all of these and `SHA256SUMS` to the draft, then publishes it with the changelog section as notes. If any build fails, the release stays a draft and nothing is announced. Re-run the failed jobs. If the failure needs a code fix, merge it as a `fix:`, release the next patch version, and delete the unpublished draft. iOS delivery is separate from the GitHub Release, so check the build in App Store Connect too (setup in [native/ios/README.md](native/ios/README.md#ci-and-delivery)). Android and macOS build numbers come from the `release` workflow's run number, and iOS build numbers from Xcode Cloud's (or the `testflight` workflow's, when that uploads).
 
 Other cases:
 

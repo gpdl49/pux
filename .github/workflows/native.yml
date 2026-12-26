@@ -15,7 +15,55 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it supersedes. Runs on main and
+# manual runs each get their own group, so they always finish.
+concurrency:
+  group: native-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # macOS runners are the scarce ones, so pull requests start the ios and macos
+  # jobs only when something they build changed. Everything else (pushes to main,
+  # manual runs) always runs them. native-ok accepts a skip only if this job
+  # asked for it.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+      macos: ${{ steps.diff.outputs.macos }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ios=true
+          macos=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            ios=false
+            macos=false
+            # An assignment, so a failed API call fails the job instead of
+            # looking like an empty diff. Renames count under both names.
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate \
+              --jq '.[] | .filename, (.previous_filename // empty)')
+            while IFS= read -r file; do
+              case "$file" in
+                native/*.md) ;;
+                native/ios/*) ios=true ;;
+                native/macos/*) macos=true ;;
+                .github/workflows/native.yml|.release-please-manifest.json|server/test/pux/crypto_test.exs)
+                  ios=true
+                  macos=true
+                  ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+          echo "ios: $ios, macos: $macos"
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -58,7 +106,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Build and unit tests only. Signed archives and TestFlight belong to Xcode
+  # Cloud; see "CI and delivery" in native/ios/README.md.
   ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -80,6 +132,8 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO test
 
   macos:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -139,13 +193,34 @@ jobs:
 
   native-ok:
     if: always()
-    needs: [android, ios, macos, linux]
+    needs: [changes, android, ios, macos, linux]
     runs-on: ubuntu-latest
     steps:
       - name: Require all native jobs to pass
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
-      - run: echo 'All native checks passed.'
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          ANDROID: ${{ needs.android.result }}
+          LINUX: ${{ needs.linux.result }}
+          IOS: ${{ needs.ios.result }}
+          IOS_WANTED: ${{ needs.changes.outputs.ios }}
+          MACOS: ${{ needs.macos.result }}
+          MACOS_WANTED: ${{ needs.changes.outputs.macos }}
+        run: |
+          ok=true
+          require() {
+            echo "$1: $2"
+            if [ "$2" = success ]; then return; fi
+            if [ "$2" = skipped ] && [ "${3:-}" = false ]; then return; fi
+            echo "::error::$1 did not pass ($2)"
+            ok=false
+          }
+          require changes "$CHANGES"
+          require android "$ANDROID"
+          require linux "$LINUX"
+          require ios "$IOS" "$IOS_WANTED"
+          require macos "$MACOS" "$MACOS_WANTED"
+          "$ok"
+      - run: echo 'All native checks passed or had nothing to build.'
 
   # Retain the existing required check while native CI replaces Flutter CI.
   mobile-ok:

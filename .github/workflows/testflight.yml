@@ -1,12 +1,20 @@
 name: testflight
 
-# Builds the iOS app and uploads it to TestFlight. Runs on release tags (started by
-# the release-please workflow, or by pushing a tag by hand), and by hand from the
-# Actions tab for in-between builds. One-time setup (certificate, profiles,
-# API key, secrets) is in native/ios/README.md.
+# Fallback for Xcode Cloud, which owns signed iOS archives and TestFlight; see
+# "CI and delivery" in native/ios/README.md.
+#
+# While the repository variable IOS_DELIVERY is anything but "xcode-cloud", this
+# still uploads on release tags (started by the release-please workflow, or by
+# pushing a tag by hand). Once it is set, only a run started by hand from the
+# Actions tab uploads. Remove this workflow and its IOS_* secrets after Xcode
+# Cloud has delivered a release.
 
 on:
   workflow_dispatch:
+    inputs:
+      build_number:
+        description: Build number. Must be higher than the last upload of this version, including Xcode Cloud's. Defaults to this workflow's run number.
+        type: string
   push:
     tags: ["v*"]
 
@@ -23,6 +31,7 @@ env:
 
 jobs:
   upload:
+    if: github.event_name == 'workflow_dispatch' || vars.IOS_DELIVERY != 'xcode-cloud'
     runs-on: macos-latest
     timeout-minutes: 60
     defaults:
@@ -31,7 +40,7 @@ jobs:
     env:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       # Monotonic across runs of this workflow, which is what App Store Connect needs.
-      BUILD_NUMBER: ${{ github.run_number }}
+      BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

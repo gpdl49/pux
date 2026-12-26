@@ -7,7 +7,18 @@ installed as upgrades or distributed. The macOS bundle is unsigned. Linux
 packages are trial builds. The iOS job builds the simulator app and extension.
 The `native` workflow does not publish a release.
 
-The `release` and `testflight` workflows are wired to build the native clients.
+On pull requests the `ios` and `macos` jobs run only when their client, the
+workflow, the release manifest or the shared crypto fixture test changed. The
+Android and Linux jobs always run. `native-ok` and the required `mobile-ok`
+check always report, and accept a skipped macOS-runner job only when nothing it
+builds changed. A new push to a pull request cancels the previous run.
+
+Signed iOS archives and TestFlight belong to Xcode Cloud, not GitHub Actions;
+see [ios/README.md](ios/README.md#ci-and-delivery). The signed macOS app is
+Developer ID software attached to the GitHub Release, so it stays in `release`.
+
+The `release` workflow, Xcode Cloud and the fallback `testflight` workflow are
+wired to build the native clients.
 Before using them for distribution, validate the actual signing identities,
 Apple provisioning and production APNs entitlements, notarization, Firebase
 configuration, and monotonically increasing store build numbers. The native

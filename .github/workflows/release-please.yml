@@ -10,8 +10,9 @@ name: release-please
 #   docs:, chore:, ci:, build:, ...  no release on their own
 #
 # Merging the release PR tags vX.Y.Z with a draft GitHub Release and starts the
-# release and testflight workflows on the tag. release.yml publishes the draft
-# once every build is attached. Configuration: release-please-config.json.
+# release workflow on the tag. release.yml publishes the draft once every build
+# is attached. The iOS build comes from Xcode Cloud, which watches tags itself, or
+# from testflight.yml until the variable IOS_DELIVERY is "xcode-cloud". Configuration: release-please-config.json.
 
 on:
   push:
@@ -62,10 +63,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag_name }}
+          IOS_DELIVERY: ${{ vars.IOS_DELIVERY }}
         run: |
           gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
-          gh workflow run testflight.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
-          echo "Started the release and testflight workflows on $TAG." >> "$GITHUB_STEP_SUMMARY"
+          echo "Started the release workflow on $TAG." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$IOS_DELIVERY" = xcode-cloud ]; then
+            echo "Xcode Cloud builds $TAG for TestFlight." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh workflow run testflight.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+            echo "Started the testflight workflow on $TAG." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # A release PR opened with GITHUB_TOKEN gets no CI runs. With a GitHub App
       # configured (RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY), checks run
