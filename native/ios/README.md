@@ -44,7 +44,8 @@ native/ios/
 │       └── RelayNotificationTests.swift
 ├── ci_scripts/                      # Xcode Cloud hooks: set the version, check the archive
 ├── scripts/
-│   └── generate_xcodeproj.py        # Python generator for Pux.xcodeproj
+│   ├── generate_xcodeproj.py        # Python generator for Pux.xcodeproj
+│   └── check_development_team.py    # checks that the generated project sets the team
 ```
 
 ---
@@ -133,6 +134,10 @@ Generate or update the standalone Xcode project at any time:
 ```bash
 python3 native/ios/scripts/generate_xcodeproj.py
 ```
+The generator sets automatic signing with Apple team `2J2LYH5QBS` on every target. Check it, without Xcode, with:
+```bash
+python3 native/ios/scripts/check_development_team.py
+```
 To build the app and extension with `xcodebuild`:
 ```bash
 xcodebuild -project native/ios/Pux.xcodeproj -scheme Pux -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -198,12 +203,12 @@ The Xcode Cloud workflow lives in App Store Connect, not in this repository, and
 6. **Post-actions.** Add **TestFlight Internal Testing** with your internal group. Add external testing only when you want each release sent to Beta App Review.
 7. **Environment.** No variables or secrets are needed. Xcode Cloud signs the build itself.
 
-If the archive fails because a target needs a development team, don't just pick one in Xcode: `ci_post_clone.sh` regenerates the project, so the team has to be added to `scripts/generate_xcodeproj.py`.
+The development team is set in `scripts/generate_xcodeproj.py`. Don't change it in Xcode: `ci_post_clone.sh` regenerates the project.
 
 What the scripts do:
 
 - `ci_scripts/ci_post_clone.sh` regenerates the project with the version from `.release-please-manifest.json` and Xcode Cloud's build number, and fails if the tag doesn't match.
-- `ci_scripts/ci_post_xcodebuild.sh` checks the archive's version and that the shared Keychain group has its team prefix, in both the app and the extension, and fails the build if not.
+- `ci_scripts/ci_post_xcodebuild.sh` checks the archive's version and that the shared Keychain group is `2J2LYH5QBS.xyz.vidur.pux.shared`, in both the app and the extension, and fails the build if not.
 
 ### Switching delivery over
 
