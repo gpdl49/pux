@@ -6,6 +6,8 @@ import os
 PROJECT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 REPO_ROOT = os.path.abspath(os.path.join(PROJECT_DIR, "../.."))
 PBX_PATH = os.path.join(PROJECT_DIR, "Pux.xcodeproj", "project.pbxproj")
+# Not a secret. Xcode Cloud regenerates the project, so the team must be set here.
+DEVELOPMENT_TEAM = "2J2LYH5QBS"
 
 def make_id(name: str) -> str:
     h = hashlib.sha1(name.encode("utf-8")).hexdigest()[:24].upper()
@@ -735,6 +737,7 @@ def generate():
         out.append("\t\t\t\tAPPLICATION_EXTENSION_API_ONLY = YES;")
         out.append("\t\t\t\tCODE_SIGN_STYLE = Automatic;")
         out.append(f"\t\t\t\tCURRENT_PROJECT_VERSION = {build_num};")
+        out.append(f"\t\t\t\tDEVELOPMENT_TEAM = {DEVELOPMENT_TEAM};")
         out.append("\t\t\t\tDEFINES_MODULE = YES;")
         out.append("\t\t\t\tGENERATE_INFOPLIST_FILE = YES;")
         out.append("\t\t\t\tDYLIB_COMPATIBILITY_VERSION = 1;")
@@ -764,6 +767,7 @@ def generate():
         out.append(f"\t\t\t\tCODE_SIGN_ENTITLEMENTS = {entitlements};")
         out.append("\t\t\t\tCODE_SIGN_STYLE = Automatic;")
         out.append(f"\t\t\t\tCURRENT_PROJECT_VERSION = {build_num};")
+        out.append(f"\t\t\t\tDEVELOPMENT_TEAM = {DEVELOPMENT_TEAM};")
         out.append("\t\t\t\tFRAMEWORK_SEARCH_PATHS = (")
         out.append("\t\t\t\t\t\"$(inherited)\",")
         out.append("\t\t\t\t\t\"$(BUILT_PRODUCTS_DIR)\",")
@@ -795,6 +799,7 @@ def generate():
         out.append("\t\t\t\tCODE_SIGN_ENTITLEMENTS = Sources/NotificationService/NotificationService.entitlements;")
         out.append("\t\t\t\tCODE_SIGN_STYLE = Automatic;")
         out.append(f"\t\t\t\tCURRENT_PROJECT_VERSION = {build_num};")
+        out.append(f"\t\t\t\tDEVELOPMENT_TEAM = {DEVELOPMENT_TEAM};")
         out.append("\t\t\t\tFRAMEWORK_SEARCH_PATHS = (")
         out.append("\t\t\t\t\t\"$(inherited)\",")
         out.append("\t\t\t\t\t\"$(BUILT_PRODUCTS_DIR)\",")
@@ -828,6 +833,7 @@ def generate():
         out.append("\t\t\t\tBUNDLE_LOADER = \"$(TEST_HOST)\";")
         out.append("\t\t\t\tCODE_SIGN_STYLE = Automatic;")
         out.append(f"\t\t\t\tCURRENT_PROJECT_VERSION = {build_num};")
+        out.append(f"\t\t\t\tDEVELOPMENT_TEAM = {DEVELOPMENT_TEAM};")
         out.append("\t\t\t\tFRAMEWORK_SEARCH_PATHS = (")
         out.append("\t\t\t\t\t\"$(inherited)\",")
         out.append("\t\t\t\t\t\"$(BUILT_PRODUCTS_DIR)\",")
